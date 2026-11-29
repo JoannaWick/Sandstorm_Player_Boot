@@ -24,7 +24,7 @@ You can Ctrl+Click or Cmd+Click to open video in a new tab
 
 Watch the Sandstorm Player Boot Installation Video (Click Image to view)
 
-[![Watch the Sandstorm Player Boot Installation Video](https://img.youtube.com/vi/1NMnauhNdPM/0.jpg)](https://www.youtube.com/watch?v=1NMnauhNdPM)
+[![Watch the Sandstorm Player Boot Installation Video](https://img.youtube.com/vi/_y3XZx0XtJU/0.jpg)](https://www.youtube.com/watch?v=_y3XZx0XtJU)
 
 Watch the Sandstorm Player Boot Installation Video (Click Image to view)
 
