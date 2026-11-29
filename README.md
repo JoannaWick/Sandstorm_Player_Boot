@@ -1,6 +1,14 @@
 # Sandstorm_Player_Boot
 
-To Install copy the Sandstorm_Player_Boot directory to where your Sandstorm Game is installed.  You are not required to install this in the Sandstorm game directory.  It will work in any location on your computer.  It is just more handy to have it located in the Sandstorm game directory located in "SteamLibrary\steamapps\common\sandstorm"
+Easy installation!
+
+Just copy the Sandstorm_Player_Boot from the zip file to any location.  I would suggest placing it in the Steam sandstorm directory.
+
+The double-click on Double-Click_To_Run_ME_First.bat
+
+You are finished and Sandstorm Player Boot will start anytime you play Sandstorm.
+
+If you are updating an existing install of Sandstorm Player Boot just copy the directory and overwrite all files.  The run Double-Click_To_Run_ME_First.bat
 
 Run Double-Click_To_Run_ME_First.bat to update the Steam Launch Options for Insurgency Sandstorm.  If there are Launch Options currently set for Insurgency Sandstorm they will be kept and the Player Boot added to the beginning of the current Launch Options.
 
@@ -10,15 +18,17 @@ You are all set.  You can now use the Steam Server Browser to launch Sandstorm a
 
 2. Use the Steam Server Browser to join ANY Sandstorm Server and avoid using the slow, broken Server Browser in the game.  This is much faster and easier to use.  Just click on the Servers button on the Steam Taskbar to see all Sandstorm servers.  Even save your Favorites in the Steam Server Browser.  Just double-click on a server and the game will load and join the sever no waiting.
 
+3. Will now scan any Mod Collections for Sandstorm you are following and if there are new mods added to the Collection you will be subscribed and the mods downloaded and installed.
+
 You can Ctrl+Click or Cmd+Click to open video in a new tab
 
 Watch the Sandstorm Player Boot Installation Video (Click Image to view)
 
-[![Watch the Sandstorm Player Boot Installation Video](https://img.youtube.com/vi/vhiLv75N5T0/0.jpg)](https://www.youtube.com/watch?v=vhiLv75N5T0)
+[![Watch the Sandstorm Player Boot Installation Video](https://img.youtube.com/vi/1NMnauhNdPM/0.jpg)](https://www.youtube.com/watch?v=1NMnauhNdPM)
 
 Watch the Sandstorm Player Boot Installation Video (Click Image to view)
 
-[![Watch the Sandstorm Player Boot Using Steam's Server Browser to join any Sandstorm Server Video](https://img.youtube.com/vi/Sgmn4FQk3eA/0.jpg)](https://www.youtube.com/watch?v=Sgmn4FQk3eA)
+[![Watch the Sandstorm Player Boot in Operation Video](https://img.youtube.com/vi/1NMnauhNdPM/0.jpg)](https://www.youtube.com/watch?v=1NMnauhNdPM)
 
 Joanna Wick's Sandstorm Website (Click image to go to website)
 
@@ -26,6 +36,15 @@ Joanna Wick's Sandstorm Website (Click image to go to website)
 
 Change Log
 ==========
+
+3.0.0 (2026-11-29)
+
+    1. [ADDED] Scans Player's Followed Collections for any mods in those Collections that are not subscribed by the player.  The mods are then subscribed and then downloaded and installed.  This way if a Collection as added new mod files you will be automatically subscribed and the mod installed before Sandstorm starts.
+    2. [REMOVED] Verbose switch and Verbose output code
+    3. [REMOVED] All unneeded display output that was left over from Mod Manager.
+    4. [CHANGED] Echo to Write-Host
+    5. [CHANGED] Only mods that are being downloaded will be displayed.  Mod that were not updated will be ignored.
+    6. [CHANGED] Position the window centered above the taskbar
 
 2.1.0 (2026-11-22)
 
