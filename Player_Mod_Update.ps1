@@ -1,6 +1,6 @@
 <#PSScriptInfo
 .NAME Player_Mod_Update
-.VERSION 2.1.0
+.VERSION 3.0.0
 .AUTHOR Joanna Wick
 .TAGS Sandstorm, Mods
 .PROJECTURI https://github.com/JoannaWick/Sandstorm_Player_Boot
@@ -19,7 +19,7 @@ if ($buildNumber -ge 22000) {
     $workingArea = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 
     $posX = [math]::Round(($workingArea.Width - 600) / 2)
-    $posY = [math]::Round(($workingArea.Height - 600) / 2)
+    $posY  = $workingArea.Bottom - 500
 
     # FIX: Define both MoveWindow AND GetForegroundWindow in a single C# block
 $Signature = @"
@@ -42,7 +42,7 @@ public class Win32 {
 
     if ($hWnd -ne [IntPtr]::Zero) {
         # Move and resize the current hosting cmd window frame instantly
-        [void][Win32]::MoveWindow($hWnd, $posX, $posY, 600, 600, $true)
+        [void][Win32]::MoveWindow($hWnd, $posX, $posY, 600, 500, $true)
     } else {
         # Fallback to standard Mode Con formatting if running classic Conhost
         mode con: cols=120 lines=40
@@ -56,7 +56,7 @@ public class Win32 {
 
     # Output the width and height
     $screenWidth  = ($workingArea.Width - 600)/2
-    $screenHeight = ($workingArea.Height - 600)/2
+    $screenHeight = $workingArea.Bottom - 500
 
     # Definition for User32 MoveWindow
 $TypeDefinition = @"
@@ -81,7 +81,7 @@ public class Window {
         $hWnd = (Get-Process -Id $parentID).MainWindowHandle
     }
     # Move window to of screen + 2 pixels center horizontally and resize it (Width=1024, Height=max height - taskbar)
-    [void][Window]::MoveWindow($hWnd, $screenWidth, $screenHeight, 600, 600, $true)
+    [void][Window]::MoveWindow($hWnd, $screenWidth, $screenHeight, 600, 500, $true)
 }
 
 Set-Location -Path $PSScriptRoot
@@ -98,7 +98,6 @@ else
 
 $destination=$StoragePath.RootLocalStoragePath
 $destination=$destination.Replace('/', '\')
-$verbose = 0
 $global:forced_updates = 0
 
 # Get Sandstorm OAuth Token and UserID
@@ -119,6 +118,121 @@ else {
 
 [string]$token=$getstatejson.Oauth.token
 $UserID=$getstatejson.Profile.id
+
+function Subscribe-Collection-Mods {
+    param (
+        [string]$UserID,
+        [string]$OAuthToken
+    )
+
+    $script:UserProfiles += [PSCustomObject]@{
+        DisplayName = $UserID
+        Token       = $OAuthToken
+    }
+
+    # /me/following/collections
+
+    # Configuration
+    $AccessToken = $script:UserProfiles.Token
+    $GameId      = 254  # Insurgency: Sandstorm
+    $BaseUrl     = "https://g-$GameId.modapi.io/v1"
+
+    $Headers = @{
+        "Authorization" = "Bearer $AccessToken"
+        "Accept"        = "application/json"
+    }
+
+    # Helper function to handle mod.io pagination
+    function Get-ModIoPaginatedData {
+        param (
+            [string]$EndpointUri,
+            [hashtable]$RequestHeaders
+        )
+
+        $AllItems = [System.Collections.Generic.List[object]]::new()
+        $Limit    = 100
+        $Offset   = 0
+
+        do {
+            $Separator = if ($EndpointUri -match "\?") { "&" } else { "?" }
+            $PagedUri  = "$EndpointUri${Separator}_limit=$Limit&_offset=$Offset"
+
+            $Response = Invoke-RestMethod -Uri $PagedUri -Method Get -Headers $RequestHeaders
+            if ($Response.data) {
+                foreach ($Item in $Response.data) {
+                    $AllItems.Add($Item)
+                }
+            }
+
+            $Offset += $Limit
+        } while ($Offset -lt $Response.result_total)
+
+        return $AllItems
+    }
+
+    # 1. Fetch your currently subscribed mods for Insurgency: Sandstorm
+    Write-Host "Fetching current subscriptions..." -ForegroundColor Cyan
+    $SubscribedUri = "$BaseUrl/me/subscribed?game_id=$GameId"
+    $CurrentSubscriptions = Get-ModIoPaginatedData -EndpointUri $SubscribedUri -RequestHeaders $Headers
+
+    # Store subscribed mod IDs in a HashSet for fast O(1) lookup
+    $SubscribedModIds = [System.Collections.Generic.HashSet[int]]::new()
+    foreach ($SubMod in $CurrentSubscriptions) {
+        $null = $SubscribedModIds.Add([int]$SubMod.id)
+    }
+
+    Write-Host "Currently subscribed to $($SubscribedModIds.Count) mod(s)." -ForegroundColor Green
+
+    # 2. Load followed collections
+    Write-Host "Fetching followed collections..." -ForegroundColor Cyan
+    $CollectionsUri = "$BaseUrl/me/following/collections?game_id=$GameId"
+    $FollowedCollections = Get-ModIoPaginatedData -EndpointUri $CollectionsUri -RequestHeaders $Headers
+
+    if ($FollowedCollections.Count -eq 0) {
+        Write-Warning "No followed collections found for Insurgency: Sandstorm."
+        return
+    }
+
+    # 3. Combine mods from all collections into one deduplicated array
+    $CombinedMods = [System.Collections.Generic.List[object]]::new()
+    $SeenModIds   = [System.Collections.Generic.HashSet[int]]::new()
+
+    foreach ($Collection in $FollowedCollections) {
+        Write-Host "Found: '$($Collection.name)' (ID: $($Collection.id))..." -ForegroundColor DarkYellow
+        $CollectionModsUri = "$BaseUrl/games/$GameId/collections/$($Collection.id)/mods"
+        $ModsInCollection  = Get-ModIoPaginatedData -EndpointUri $CollectionModsUri -RequestHeaders $Headers
+
+        foreach ($Mod in $ModsInCollection) {
+            if ($SeenModIds.Add([int]$Mod.id)) {
+                $CombinedMods.Add($Mod)
+            }
+        }
+    }
+
+    $AllCollectionMods = $CombinedMods.ToArray()
+    Write-Host "Total unique mods across collections: $($AllCollectionMods.Count)" -ForegroundColor Cyan
+
+    # 4. Compare and split into New vs. Already Subscribed
+    $ModsToSubscribe = $AllCollectionMods | Where-Object { -not $SubscribedModIds.Contains([int]$_.id) }
+    $AlreadySubscribed = $AllCollectionMods | Where-Object { $SubscribedModIds.Contains([int]$_.id) }
+
+    Write-Host "Comparison complete: $($AlreadySubscribed.Count) already subscribed, $($ModsToSubscribe.Count) new mod(s) to add." -ForegroundColor Yellow
+
+    # 5. Subscribe only to the missing mods
+    foreach ($Mod in $ModsToSubscribe) {
+        $SubscribeUri = "$BaseUrl/games/$GameId/mods/$($Mod.id)/subscribe"
+        try {
+            $null = Invoke-RestMethod -Uri $SubscribeUri -Method Post -Headers $Headers
+            Write-Host "[Subscribed] $($Mod.name) (ID: $($Mod.id))" -ForegroundColor Green
+        }
+        catch {
+            Write-Warning "[Failed] $($Mod.name) (ID: $($Mod.id)) - $($_.Exception.Message)"
+        }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
+Subscribe-Collection-Mods -UserID $UserID -OAuthToken $token
 
 $enable_testing=0 # 0 - Disabled, 1 - Test Json output 
 
@@ -184,16 +298,11 @@ if (-not(Test-Path $ModListJsonPath))
     $ModListData | ConvertTo-Json | Set-Content $ModListJsonPath
 }
 
-    echo ""
-    echo "=============================================="
-    echo "       Downloading your Subscriptions         "
-    echo "=============================================="
-    echo ""
+    Write-Host "Downloading your Subscriptions" -ForegroundColor Cyan
 
     if (Test-Path $ModListJsonPath)
     {
-	    echo "Reading settings from ModList.json."
-        echo ""
+	    Write-Host "Reading settings from ModList.json."
 	    $ModListData=Get-Content $ModListJsonPath | ConvertFrom-Json
     }
 
@@ -279,8 +388,7 @@ if (-not(Test-Path $ModListJsonPath))
         $plural=""
     }
     [string]$Page_Count=$PageCount
-    echo "Found $Page_Count Subscription Page$plural."
-    echo ""
+    Write-Host "Found $Page_Count Subscription Page$plural." -ForegroundColor Yellow
 
     [string]$resulttotal=$result_total
     if ($result_total -ne 1)
@@ -291,8 +399,7 @@ if (-not(Test-Path $ModListJsonPath))
     {
         $plural=""
     }
-    echo "Found $resulttotal Subscription$plural."
-    echo ""
+    Write-Host "Found $resulttotal Subscription$plural." -ForegroundColor Green
 
     for ($p = 0; $p -lt $PageCount; $p++)
     {
@@ -302,7 +409,6 @@ if (-not(Test-Path $ModListJsonPath))
 
         for ($i = 0; $i -lt $len; $i++)
         {
-            echo "=============================================="
 	        $sub=$workingHash.WorkArray[$p].data[$i]
 	        $subname=$sub.name
 
@@ -361,12 +467,7 @@ if (-not(Test-Path $ModListJsonPath))
             $jsonObject.Mods[$count_of_files]["State"]=1
             $jsonObject.Mods[$count_of_files].SubscriptionCount = @(55681422)
 
-            if($verbose -eq 1)
-            {
-                echo ""
-            }
             $count_of_files++
-            echo "Processing $count_of_files of $result_total Subscriptions : $subname"
 
         	[string]$modid=$sub.id
 	        [string]$modFilename=$sub.modfile.filename
@@ -375,17 +476,6 @@ if (-not(Test-Path $ModListJsonPath))
 	        [string]$modVersion=$sub.modfile.version
 	        [string]$modURL=$sub.modfile.download.binary_url
 	        [string]$modFilesize="{0:N2}" -f ($sub.modfile.filesize / 1MB)
-
-            if($verbose -eq 1)
-            {
-                echo ""
-                echo "modid: $modid"
-                echo "modFilename: $modFilename"
-                echo "filesize: $modFilesize MB"
-                echo "moddate_added: $moddate_added_display"
-                echo "modVersion: $modVersion"
-                echo "modURL: $modURL"
-            }
 
         	# Write data about this sub to ModListData
 
@@ -404,11 +494,6 @@ if (-not(Test-Path $ModListJsonPath))
 		        $ModListData.${modid}.date_added=$moddate_added
             }
 
-            if($verbose -eq 1)
-            {
-                echo ""
-            }
-
         	$file=$modFilename
             $directory_ID=$modid
             $ModListData_delete_comparison | Add-Member -Name $modid -Value @{} -MemberType NoteProperty
@@ -422,21 +507,11 @@ if (-not(Test-Path $ModListJsonPath))
            	if ($update)
    	        {
        	        Write-Host "  Downloading $subname - $directory_ID - $modFilename - $modFilesize MB" -ForegroundColor Yellow
-   		        echo ""
+   		        Write-Host ""
 
                 $zipFolder = Join-Path $PSScriptRoot "zip"
                 $zipDestinationPath = Join-Path $zipFolder $modFilename
 
-            # Track the precise download duration 
-<#            $elapsedTime = Measure-Command {
-#                $webClient = New-Object System.Net.WebClient
-#                $webClient.DownloadFile($modURL, "zip\$modFilename")
-
-                $ProgressPreference = 'SilentlyContinue'
-                Invoke-WebRequest -Uri $modURL -OutFile "zip\$modFilename" -TimeoutSec 30 -UseBasicParsing
-                $ProgressPreference = 'Continue'
-            }
-#>
 
 # Explicitly load the missing HTTP assembly into the current session
 Add-Type -AssemblyName System.Net.Http
@@ -536,13 +611,12 @@ $elapsedTime = Measure-Command {
                 Write-Host "  Download complete!" -ForegroundColor Green
                 Write-Host "  Time Elapsed  : $([Math]::Round($totalSeconds, 2)) seconds" -ForegroundColor White
                 Write-Host "  Download Speed: $speedMbps Mbps" -ForegroundColor White
-   		        echo ""
+   		        Write-Host ""
 
                	Write-Host "  Unpacking $subname - $directory_ID - $modFilename" -ForegroundColor Cyan
 
                 .\bin\7za.exe x $zipDestinationPath -o"$destinationMods$directory_ID" -aoa -y
-#               tar -xvf "zip\$modFilename" -C "$destinationMods$directory_ID"
-#               
+
                 if ($LASTEXITCODE -eq 0) {
                     Write-Host "Success: Archive extracted with no errors." -ForegroundColor Green
                     $error_success_msg += "Success: $subname - $directory_ID - $modFilename no errors."
@@ -560,10 +634,6 @@ $elapsedTime = Measure-Command {
 
                 Remove-Item -Path $zipDestinationPath
         	    }
-   	        else
-   	        {
-       	        Write-Host "Skipped $subname up to date" -ForegroundColor Green
-            }
         }
         $dataOffset+=$dataLimit
     }
@@ -588,57 +658,6 @@ $elapsedTime = Measure-Command {
 
     $cleanupPath = "$destination\254\metadata"
     Get-ChildItem -Path "$cleanupPath" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 12 | Remove-Item -Force
-
-    # Display Total DL Time, Total GB downloaded, Total Disk Space Used 
-    echo "=============================================="
-    echo ""
-    $formattedTime = (New-TimeSpan -Seconds $totalTimeDownloading).ToString("mm\:ss")
-    Write-Host "Total Download Time: $formattedTime" -ForegroundColor Cyan
-    $diskStorageInGB = [Math]::Round(($totalMBdownloaded / 1GB), 2)
-    Write-Host "Total Download Size: $diskStorageInGB GB" -ForegroundColor Green
-    $diskStorageInGB = [Math]::Round(($totalMBdiskStorage / 1GB), 2)
-    Write-Host "Total Disk Storage : $diskStorageInGB GB" -ForegroundColor Yellow
-    echo ""
-
-    # Display Successful Downloaded and Installed message for each mod file
-    if ($error_success -ne 0) {
-        echo "=============================================="
-        Write-Host "Successfully Installed: $error_success file(s)" -ForegroundColor Green
-        echo ""
-        $error_success_msg | ForEach-Object { "$_" }
-    }
-
-    # Display WARNING about zip file for each mod
-    if ($error_warning -ne 0) {
-        echo "=============================================="
-        Write-Warning "Warning: $error_warning file(s)"
-        echo ""
-        $error_warning_msg | ForEach-Object { "$_" }
-    }
-
-    # Display mod files that had errors while unzipping
-    if ($error_fatal -ne 0) {
-        echo "=============================================="
-        echo "Error: $error_fatal file(s)"
-        echo ""
-        echo "If a CRC-ERROR files may have extracted without a problem."
-        echo "Scroll up to find the mod to verify."
-        echo ""
-        $error_fatal_msg | ForEach-Object { "$_" }
-    }
-
-    # If any mods are missing from the mod.io subscribed list
-    # when compared to the stored ModList.json the missing files
-    # will be removed from the ModList.json and the directories 
-    # will be deleted from the computer.  Compare $ModListData with
-    # $ModListData_delete_comparison and remove directories of
-    # missing mods.
-
-    echo ""
-    echo "=============================================="
-    echo "        Checking for Unsubscribed Mods        "
-    echo "=============================================="
-    echo ""
 
     $deletedMods=0
 
@@ -678,17 +697,7 @@ $elapsedTime = Measure-Command {
         }
     }
 
-    if ($deletedMods -eq 0)
-    {
-        Write-Host "No Unsubscribed Mods found." -ForegroundColor Green
-    }
-
     # Update ModList.json 
     $ModListData | ConvertTo-Json | Set-Content $ModListJsonPath
 
-    echo ""
-    echo "=============================================="
-    echo "      Sandstorm Mod File Update Complete      "
-    echo "=============================================="
-    echo ""
 
