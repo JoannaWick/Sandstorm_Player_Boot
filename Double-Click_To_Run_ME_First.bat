@@ -6,6 +6,15 @@ rem Date: 2026/09/06
 
 setlocal DisableDelayedExpansion
 
+rem Query file system filters (requires true Admin privileges on Win 10 and Win 11)
+fltmc >nul 2>&1
+
+rem Checks if the previous command returned an error (1 or higher)
+if errorlevel 1 (
+    powershell -Command "Start-Process -FilePath '%0' -Verb RunAs"
+    exit /b
+)
+
 rem Set up the configuration file path
 set "cfgFile=%~dp0config\batchFirstRun.cfg"
 set "cfgValue=0"
@@ -31,15 +40,6 @@ if not "%cfgValue%"=="0" goto LaunchGame
 echo.
 echo ---=== FIRST RUN SETUP OF DOWNLOADED FILES ===---
 echo.
-
-rem Query file system filters (requires true Admin privileges on Win 10 and Win 11)
-fltmc >nul 2>&1
-
-rem Checks if the previous command returned an error (1 or higher)
-if errorlevel 1 (
-    powershell -Command "Start-Process -FilePath '%0' -Verb RunAs"
-    exit /b
-)
 
 cd /d "%~dp0"
 

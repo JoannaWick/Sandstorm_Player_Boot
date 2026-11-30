@@ -170,12 +170,24 @@ try {
         ""
     }
 
-    if ([string]::IsNullOrWhiteSpace($oldLaunchOptions)) {
+    $target = 'Start_Player_Mod_Update.bat'
+    $idx = $oldLaunchOptions.IndexOf($target, [System.StringComparison]::OrdinalIgnoreCase)
+
+    if ($idx -ge 0) {
+        $afterBat = $oldLaunchOptions.Substring($idx + $target.Length)
+        $newLaunchOptions = ($afterBat -replace '^[\\"'']*\s*(?:%COMMAND%\s*)?', '').Trim()
+    }
+    else 
+    {
+        $newLaunchOptions = $oldLaunchOptions
+    }
+
+    if ([string]::IsNullOrWhiteSpace($newLaunchOptions)) {
         $currentNode[$appId]["LaunchOptions"] = $prefix
         $modified = $true
     }
-    elseif ($oldLaunchOptions -notlike "$prefix*") {
-        $currentNode[$appId]["LaunchOptions"] = "$prefix $oldLaunchOptions"
+    elseif ($newLaunchOptions -notlike "$prefix*") {
+        $currentNode[$appId]["LaunchOptions"] = "$prefix $newLaunchOptions"
         $modified = $true
     }
     else {
