@@ -37,6 +37,11 @@ Joanna Wick's Sandstorm Website (Click image to go to website)
 Change Log
 ==========
 
+3.0.1 (2026-11-29)
+
+    1. [FIXED] UpdateSandstormLaunchOptions.ps1: If the Sandstorm_Player_Boot directory was moved and Double-Click_To_Run_ME_First.bat run it would add another path causing the script to never launch the game.  It now scrubs any old Start_Player_Mod_Update.bat path from the Launch Options before adding a new path.
+    2. [CHANGED] Start_Player_Mod_Update.bat will now always relaunch itself in Administration Mode if not initially started in Administration mode. This fixes a problem where  Steam.exe is not stopped when you run the Start_Player_Mod_Update.bat after moving the directory to a new location
+
 3.0.0 (2026-11-29)
 
     1. [ADDED] Scans Player's Followed Collections for any mods in those Collections that are not subscribed by the player.  The mods are then subscribed and then downloaded and installed.  This way if a Collection as added new mod files you will be automatically subscribed and the mod installed before Sandstorm starts.
