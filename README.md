@@ -1,5 +1,10 @@
 # Sandstorm_Player_Boot
 
+This Github Repository will not longer be updated.  All future releases will occur on Mod.io.
+
+[![Sandstorm Player Boot on Mod.io]](https://mod.io/g/insurgencysandstorm/m/sandstorm-player-boot#description)
+
+
 Easy installation!
 
 Just copy the Sandstorm_Player_Boot from the zip file to any location.  I would suggest placing it in the Steam sandstorm directory.
