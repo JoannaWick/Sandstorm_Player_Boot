@@ -2,7 +2,7 @@
 
 This Github Repository will not longer be updated.  All future releases will occur on Mod.io.
 
-[![Sandstorm Player Boot on Mod.io]](https://mod.io/g/insurgencysandstorm/m/sandstorm-player-boot#description)
+[Sandstorm Player Boot on Mod.io](https://mod.io/g/insurgencysandstorm/m/sandstorm-player-boot#description)
 
 
 Easy installation!
